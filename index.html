@@ -175,6 +175,20 @@ svg.board{box-shadow:0 20px 44px rgba(0,0,0,.55),0 0 0 1px #2a1808}
 .btn.primary{color:var(--ink)}
 svg.board{box-shadow:0 14px 30px rgba(60,40,10,.28),0 0 0 1px #2a1808}
 dialog::backdrop{background:rgba(30,27,22,.45)}
+
+.lobby{grid-template-columns:minmax(0,1fr) minmax(0,400px) minmax(0,1fr);gap:28px}
+.lobby .make{grid-column:2}
+.lobby .info{grid-column:1;grid-row:1;max-width:230px;font-size:12.5px;color:var(--muted);border-left:2px solid var(--line);padding-left:12px}
+.lobby .info h2{font-size:13px;margin:0 0 6px;color:var(--paper)}
+.lobby .info p{margin:0}
+.lobby .info details.rules{margin-top:12px}
+.lobby .info details.rules ul{color:var(--muted);padding-left:16px}
+@media (max-width:820px){.lobby{grid-template-columns:minmax(0,1fr)}.lobby .make,.lobby .info{grid-column:1;grid-row:auto}.lobby .info{order:2;max-width:none}}
+
+.lobby .info.right{grid-column:3;justify-self:end;max-width:260px}
+.lobby .info .rules ul{margin:0;padding-left:16px}
+.lobby .info .rules li{margin-bottom:6px}
+@media (max-width:820px){.lobby .info.right{grid-column:1;justify-self:stretch;max-width:none;order:3}}
 dialog{background:var(--night-2);color:var(--paper);border:1px solid var(--line);border-radius:0;padding:22px;width:min(92vw,360px)}
 dialog::backdrop{background:rgba(5,8,18,.7)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--paper);color:var(--night);padding:10px 16px;border-radius:0;font-weight:500;max-width:90vw;box-shadow:0 8px 24px rgba(0,0,0,.4);display:none;z-index:9}
@@ -195,8 +209,8 @@ dialog::backdrop{background:rgba(5,8,18,.7)}
 </div>
 <dialog id="nickdlg">
   <form id="nickform">
-    <div class="field"><label for="nick-input">새 닉네임 (최대 12자)</label>
-      <input type="text" id="nick-input" maxlength="12" autocomplete="off"></div>
+    <div class="field"><label for="nick-input">새 닉네임 (최대 8자)</label>
+      <input type="text" id="nick-input" maxlength="8" autocomplete="off"></div>
     <div class="row"><button class="btn primary" type="submit">저장</button>
       <button class="btn ghost" type="button" id="nick-cancel">취소</button></div>
   </form>
@@ -375,7 +389,7 @@ function rid(){return Math.random().toString(36).slice(2,10)+Date.now().toString
 function newCode(){var s='';for(var i=0;i<6;i++)s+=ALPHA[Math.floor(Math.random()*ALPHA.length)];return s;}
 function stGet(st,k){try{return window[st].getItem(k);}catch(e){return null;}}
 function stSet(st,k,v){try{window[st].setItem(k,v);}catch(e){}}
-function cleanNick(s){return String(s||'').replace(/\s+/g,' ').trim().slice(0,12);}
+function cleanNick(s){return String(s||'').replace(/\s+/g,' ').trim().slice(0,8);}
 function setHash(code){try{history.replaceState(null,'',location.pathname+location.search+(code?'#'+code:''));}catch(e){}}
 function inviteUrl(code){return location.href.split('#')[0]+'#'+code;}
 function hostNow(){return Date.now()-net.offset;}
@@ -412,7 +426,7 @@ function setNick(n,save){
 
 /* ----- 방장 쪽 연결 ----- */
 function createRoom(){
-  var name=cleanNick(els.rname.value)||S.me.nick+'의 방',code=newCode();
+  var name=String(els.rname.value||'').replace(/\s+/g,' ').trim().slice(0,12)||S.me.nick+'의 방',code=newCode();
   net=freshNet();net.role='host';S.rooms.clear();S.roomId=code;resetUi();
   S.rooms.set(code,{id:code,name:name,mode:S.form.mode,status:'waiting',hostId:S.me.id,players:[me()],g:null,gseq:0,gid:''});
   setHash(code);openHost(code);render();
@@ -474,14 +488,14 @@ function hostMsg(conn,m){
 /* ----- 손님 쪽 연결 ----- */
 function joinRoom(raw){
   var code=String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-  if(code.length!==6){toast('방 코드는 6자리입니다.');return;}
+  if(code.length!==6){toast('초대 링크가 올바르지 않습니다.');return;}
   if(typeof Peer==='undefined'){toast('온라인 연결 모듈을 불러오지 못했습니다. 네트워크를 확인해 주세요.');return;}
   net=freshNet();net.role='guest';net.status='opening';S.rooms.clear();S.roomId=code;resetUi();setHash(code);render();
   var peer=net.peer=new Peer();
   peer.on('open',function(){if(net.peer===peer)connectHost();});
   peer.on('error',function(e){if(net.peer!==peer)return;
     if(cur()){guestLost();return;}
-    exitLobby(e&&e.type==='peer-unavailable'?'방을 찾을 수 없습니다. 코드가 맞는지, 방장이 방을 열어 두었는지 확인해 주세요.':'연결하지 못했습니다. 네트워크를 확인해 주세요.');});
+    exitLobby(e&&e.type==='peer-unavailable'?'방을 찾을 수 없습니다. 방장이 방을 열어 두었는지 확인해 주세요.':'연결하지 못했습니다. 네트워크를 확인해 주세요.');});
   peer.on('disconnected',function(){if(net.peer===peer&&!peer.destroyed){try{peer.reconnect();}catch(e){}}});
   setTimeout(function(){if(net.peer===peer&&!cur())exitLobby('방에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');},15000);
 }
@@ -677,8 +691,7 @@ function render(){
   try{if(kind==='lobby')updateLobby();else if(kind==='room')updateRoom();else if(kind==='game')updateGame();else updateJoin();}catch(e){}
 }
 function mountLobby(app){
-  els.rname=h('input',{type:'text',id:'room-name',maxlength:'12',placeholder:'예: 저녁 한 판',autocomplete:'off'});
-  els.code=h('input',{type:'text',id:'room-code',maxlength:'6',placeholder:'6자리 코드',autocomplete:'off',autocapitalize:'characters',spellcheck:'false',style:'text-transform:uppercase;letter-spacing:.2em'});
+  els.rname=h('input',{type:'text',id:'room-name',maxlength:'12',placeholder:'예: 벽바둑 1:1 초보만',autocomplete:'off'});
   els.m2=h('button',{type:'button',onclick:function(){S.form.mode=2;updateLobby();}},h('strong',{text:'2인전'}),h('span',{text:'사각 2 · 원형 2'}));
   els.m3=h('button',{type:'button',onclick:function(){S.form.mode=3;updateLobby();}},h('strong',{text:'3인전'}),h('span',{text:'사각 1 · 원형 1'}));
   var form=h('form',{onsubmit:function(e){e.preventDefault();createRoom();}},
@@ -686,11 +699,7 @@ function mountLobby(app){
     h('div',{class:'field'},h('span',{class:'lab',text:'대국 방식'}),h('div',{class:'seg'},els.m2,els.m3)),
     h('button',{class:'btn primary',type:'submit',text:'방 만들기'}),
     h('p',{class:'hint',text:'혼자 시작하면 빈 자리에 AI가 앉습니다. 초대 링크로 친구가 들어온 뒤 시작하면 함께 둡니다.'}));
-  var join=h('form',{onsubmit:function(e){e.preventDefault();joinRoom(els.code.value);}},
-    h('div',{class:'field'},h('label',{for:'room-code',text:'방 코드'}),els.code),
-    h('button',{class:'btn',type:'submit',text:'입장'}),
-    h('p',{class:'hint',text:'친구가 보낸 초대 링크를 열면 코드 없이 바로 들어갑니다.'}));
-  var rules=h('details',{class:'rules'},h('summary',{text:'게임 규칙 보기'}),h('ul',null,
+  var rules=h('div',{class:'rules'},h('ul',null,
     h('li',{text:'7×7 판에서 벽을 세워 내 말이 차지한 영역을 가장 넓게 만드는 사람이 이깁니다.'}),
     h('li',{text:'2인전: 원형 말 2개는 대각선 지정 칸에 놓인 채 시작하고, 사각 말 2개를 1→2→2→1 순서로 놓습니다.'}),
     h('li',{text:'3인전: 사각 말 1개와 원형 말 1개를 순서대로 하나씩 놓고, 두 번째 말은 역순(3→2→1)으로 놓습니다.'}),
@@ -701,17 +710,15 @@ function mountLobby(app){
     h('li',{text:'이동한 말의 상하좌우 빈 면 한 곳에 반드시 벽을 세웁니다. 90초가 지나면 무작위로 진행됩니다.'}),
     h('li',{text:'모든 플레이어의 말이 벽으로 완전히 갈라지면 끝납니다. 동률이면 가장 큰 단일 영역이 넓은 쪽이 이깁니다.'})));
   app.append(h('div',{class:'lobby'},
-    h('section',{class:'card'},h('h2',{text:'새 방'}),form),
-    h('div',{class:'stack'},
-      h('section',{class:'card'},h('h2',{text:'초대받은 방'}),join),
-      h('section',{class:'card'},h('h2',{text:'대국 안내'}),
-        h('p',{class:'hint',style:'margin:0',text:'방은 방장의 브라우저에서 열립니다. 방장이 페이지를 닫으면 방도 닫히니, 대국이 끝날 때까지 방장은 화면을 열어 두세요.'}),rules))));
+    h('aside',{class:'info'},h('h2',{text:'대국 안내'}),
+      h('p',{text:'방은 방장의 브라우저에서 열립니다. 방장이 페이지를 닫으면 방도 닫히니, 대국이 끝날 때까지 방장은 화면을 열어 두세요.'})),
+    h('section',{class:'card make'},h('h2',{text:'새 방'}),form),
+    h('aside',{class:'info right'},h('h2',{text:'게임 규칙'}),rules)));
 }
 function updateLobby(){els.m2.setAttribute('aria-pressed',S.form.mode===2);els.m3.setAttribute('aria-pressed',S.form.mode===3);}
 function updateJoin(){
   var box=els.box;box.textContent='';
   box.append(h('section',{class:'card',style:'max-width:560px;margin:0 auto'},h('h2',{text:'방에 연결하는 중'}),
-    h('div',{class:'code',text:String(S.roomId)}),
     h('p',{class:'hint',text:'방장의 브라우저와 직접 연결합니다. 몇 초 걸릴 수 있습니다.'}),
     h('div',{class:'row',style:'margin-top:14px'},h('button',{class:'btn ghost',type:'button',text:'취소',onclick:function(){exitLobby('');}}))));
 }
@@ -729,7 +736,7 @@ function updateRoom(){
       :h('div',{class:'seat vacant',text:'빈 자리 · 이대로 시작하면 AI가 앉습니다'}));}
   var link=h('input',{type:'text',id:'invite-link',readonly:true,value:url,'aria-label':'초대 링크'});
   var state=host?(net.status==='ready'?'초대 링크가 열려 있습니다. 친구에게 보내세요.':net.status==='error'?'온라인 연결에 실패해 초대는 할 수 없습니다. AI와는 바로 둘 수 있습니다.':'초대 링크를 준비하는 중입니다.'):'방장이 시작하기를 기다리는 중입니다.';
-  var invite=h('div',{class:'invite'},h('div',{class:'lab',text:'방 코드'}),h('div',{class:'code',text:String(room.id)}),
+  var invite=h('div',{class:'invite'},h('div',{class:'lab',style:'margin-bottom:8px',text:'초대 링크'}),
     h('div',{class:'row'},link,
       h('button',{class:'btn sm',type:'button',text:'링크 복사',onclick:function(){copyInvite(url,link);}}),
       navigator.share?h('button',{class:'btn sm',type:'button',text:'공유',onclick:function(){navigator.share({title:'벽바둑 2',text:S.me.nick+'님이 벽바둑 2 대국에 초대했습니다.',url:url}).catch(function(){});}}):null),
@@ -823,7 +830,10 @@ document.addEventListener('visibilitychange',function(){
 window.addEventListener('beforeunload',function(e){var room=cur();if(net.role==='host'&&room&&net.conns.length){e.preventDefault();e.returnValue='';}});
 
 S.me.id=stGet('sessionStorage','wallgo2-id')||('u-'+rid());stSet('sessionStorage','wallgo2-id',S.me.id);
-setNick(cleanNick(stGet('localStorage','wallgo2-nick'))||'기사'+Math.floor(1000+Math.random()*9000),false);
+var NICK_A=['밤샘','대기','철수','지각','졸린','배고픈','칼퇴','야식','막차','열일','피곤한','신난'],NICK_B=['조명팀','붐맨','그립','막내','감독','촬감','조감독','미술팀','분장팀','스크립터','포커스','제작부'];
+function crewNick(){return NICK_A[Math.floor(Math.random()*NICK_A.length)]+' '+NICK_B[Math.floor(Math.random()*NICK_B.length)];}
+var savedNick=cleanNick(stGet('localStorage','wallgo2-nick'));
+if(savedNick)setNick(savedNick,false);else setNick(crewNick(),true);
 render();setInterval(tick,400);
 var first=location.hash.replace('#','').toUpperCase();
 if(/^[A-Z0-9]{6}$/.test(first))joinRoom(first);
